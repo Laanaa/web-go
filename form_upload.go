@@ -3,12 +3,15 @@ package main
 import (
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 )
 
 func main() {
 	http.HandleFunc("/", routeIndexGet2)
-	http.HandleFunc("/process", routeSubmitPost)
+	http.HandleFunc("/process", routeSubmitPost2)
 
 	fmt.Println("Server started at localhost:8080")
 	http.ListenAndServe(":8080", nil)
@@ -20,7 +23,7 @@ func routeIndexGet2(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    var tmpl = template.Must(template.ParseFiles("view.html"))
+    var tmpl = template.Must(template.ParseFiles("view_upload.html"))
     var err = tmpl.Execute(w, nil)
 
     if err != nil {
@@ -40,4 +43,38 @@ func routeSubmitPost2(w http.ResponseWriter, r *http.Request) {
     }
 
     // ...
+	alias := r.FormValue("alias")
+
+	uploadedFile, handler, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer uploadedFile.Close()
+
+	dir, err := os.Getwd()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	filename := handler.Filename
+	if alias != "" {
+		filename = fmt.Sprintf("%s%s", alias, filepath.Ext(handler.Filename))
+	}
+
+	fileLocation := filepath.Join(dir, "files", filename)
+	targetFile, err := os.OpenFile(fileLocation, os.O_WRONLY|os.O_CREATE, 0666)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer targetFile.Close()
+
+	if _, err := io.Copy(targetFile, uploadedFile); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Write([]byte("done"))
 }
